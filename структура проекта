@@ -1,0 +1,37 @@
+procurement_ai/
+│
+├── backend/
+│   ├── main.py
+│   ├── schemas.py
+│   ├── parser.py
+│   ├── filters.py
+│   ├── scoring.py
+│   ├── reports.py
+│   ├── database.py
+│   │
+│   └── sources/
+│       ├── __init__.py
+│       ├── base.py
+│       └── mosreg.py
+│
+├── frontend/
+│   ├── app.py
+│   ├── dashboard.py
+│   ├── procurements.py
+│   └── offer.py
+│
+├── services/
+│   ├── catalog.py
+│   └── document_generator.py
+│
+├── data/
+│   ├── demo_procurements.json
+│   └── products.json
+│
+├── templates/
+│   └── commercial_offer.docx
+│
+├── output/
+│
+├── requirements.txt
+└── README.md
