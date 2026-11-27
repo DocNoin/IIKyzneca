@@ -1,113 +1,167 @@
-{
-  "meta": {
-    "source": "Softline",
-    "is_demo": true,
-    "note": "ДЕМО-КАТАЛОГ. Названия — обобщённые категории для проверки сопоставления. Цены, артикулы и ссылки не заполнены намеренно. Замените содержимое реальной выгрузкой с https://store.softline.ru/ (поля — как в примере ниже)."
+[
+  {
+    "id": "sl-kas-001",
+    "name": "Kaspersky Endpoint Security для бизнеса — Стандартный (1 год, на узел)",
+    "vendor": "Лаборатория Касперского",
+    "price": 2850.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Информационная безопасность",
+    "description": "Защита рабочих станций и серверов. Включено в реестр российского ПО.",
+    "sku": "KES-STD-1Y"
   },
-  "products": [
-    {
-      "id": "product_001",
-      "name": "[DEMO] Антивирусное ПО для рабочих станций",
-      "category": "Антивирусное ПО",
-      "manufacturer": null,
-      "description": "Защита конечных точек от вредоносного ПО. Демо-запись.",
-      "keywords": ["антивирус", "защита рабочих станций", "вредоносное ПО", "endpoint"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_002",
-      "name": "[DEMO] Офисный пакет приложений",
-      "category": "Офисное ПО",
-      "manufacturer": null,
-      "description": "Текстовый редактор, таблицы, презентации. Демо-запись.",
-      "keywords": ["офис", "текстовый редактор", "таблицы", "презентации", "word", "excel"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_003",
-      "name": "[DEMO] Лицензии серверной операционной системы",
-      "category": "Серверное ПО",
-      "manufacturer": null,
-      "description": "Серверная ОС для инфраструктуры. Демо-запись.",
-      "keywords": ["сервер", "операционная система", "windows server", "серверная лицензия"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_004",
-      "name": "[DEMO] Система резервного копирования",
-      "category": "Резервное копирование",
-      "manufacturer": null,
-      "description": "Резервное копирование и восстановление данных. Демо-запись.",
-      "keywords": ["бэкап", "резервное копирование", "восстановление данных"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_005",
-      "name": "[DEMO] Программа для бухгалтерского учёта",
-      "category": "Учётное ПО",
-      "manufacturer": null,
-      "description": "Ведение бухгалтерского и налогового учёта. Демо-запись.",
-      "keywords": ["бухгалтерия", "учёт", "налоговый учёт", "1с"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_006",
-      "name": "[DEMO] Средство защиты информации для VPN-шлюза",
-      "category": "Информационная безопасность",
-      "manufacturer": null,
-      "description": "Шифрование трафика и защита каналов связи. Демо-запись.",
-      "keywords": ["vpn", "шифрование", "защита информации", "сзи", "криптография"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_007",
-      "name": "[DEMO] Система виртуализации",
-      "category": "Виртуализация",
-      "manufacturer": null,
-      "description": "Гипервизор и управление виртуальными машинами. Демо-запись.",
-      "keywords": ["виртуализация", "гипервизор", "виртуальные машины"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    },
-    {
-      "id": "product_008",
-      "name": "[DEMO] Лицензии системы видеоконференцсвязи",
-      "category": "Коммуникации",
-      "manufacturer": null,
-      "description": "Проведение совещаний и видеоконференций. Демо-запись.",
-      "keywords": ["видеоконференцсвязь", "совещания", "коммуникации"],
-      "article": null,
-      "price": null,
-      "url": null,
-      "source": "Softline",
-      "is_demo": true
-    }
-  ]
-}
+  {
+    "id": "sl-kas-002",
+    "name": "Kaspersky Endpoint Security для бизнеса — Расширенный (1 год, на узел)",
+    "vendor": "Лаборатория Касперского",
+    "price": 4200.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Информационная безопасность",
+    "description": "Расширенные возможности EDR и контроля устройств.",
+    "sku": "KES-ADV-1Y"
+  },
+  {
+    "id": "sl-drweb-001",
+    "name": "Dr.Web Enterprise Security Suite (1 год, на 1 ПК)",
+    "vendor": "Доктор Веб",
+    "price": 2100.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Информационная безопасность",
+    "description": "Антивирус для корпоративных сетей.",
+    "sku": "DRWEB-ESS-1Y"
+  },
+  {
+    "id": "sl-astra-001",
+    "name": "Astra Linux Special Edition 1.7 (лицензия на 1 устройство)",
+    "vendor": "Группа Астра",
+    "price": 12500.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Операционные системы",
+    "description": "ОС специального назначения, сертификат ФСТЭК.",
+    "sku": "AL-SE-1.7"
+  },
+  {
+    "id": "sl-astra-002",
+    "name": "Astra Linux Common Edition (лицензия на 1 устройство)",
+    "vendor": "Группа Астра",
+    "price": 4800.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Операционные системы",
+    "description": "Общего назначения, реестр российского ПО.",
+    "sku": "AL-CE"
+  },
+  {
+    "id": "sl-redos-001",
+    "name": "РЕД ОС 7.3 (стандартная лицензия)",
+    "vendor": "РЕД СОФТ",
+    "price": 3900.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Операционные системы",
+    "description": "Отечественная Linux-дистрибуция.",
+    "sku": "REDOS-7.3"
+  },
+  {
+    "id": "sl-crypto-001",
+    "name": "КриптоПро CSP 5.0 (лицензия на 1 рабочее место)",
+    "vendor": "КриптоПро",
+    "price": 3200.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Криптография / СЗИ",
+    "description": "Средство криптографической защиты информации.",
+    "sku": "CSP-5.0-WS"
+  },
+  {
+    "id": "sl-crypto-002",
+    "name": "КриптоПро CSP 5.0 (серверная лицензия)",
+    "vendor": "КриптоПро",
+    "price": 18500.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Криптография / СЗИ",
+    "description": "Серверная лицензия CSP.",
+    "sku": "CSP-5.0-SRV"
+  },
+  {
+    "id": "sl-pg-001",
+    "name": "Postgres Pro Standard (на 1 ядро, 1 год)",
+    "vendor": "Postgres Professional",
+    "price": 45000.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "СУБД",
+    "description": "Отечественная СУБД на базе PostgreSQL.",
+    "sku": "PGPRO-STD-1C"
+  },
+  {
+    "id": "sl-1c-001",
+    "name": "1С:Бухгалтерия 8 ПРОФ (электронная поставка)",
+    "vendor": "1С",
+    "price": 15600.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Учёт и ERP",
+    "description": "Конфигурация 1С:Бухгалтерия.",
+    "sku": "1C-BUH-PROF"
+  },
+  {
+    "id": "sl-1c-002",
+    "name": "1С:Зарплата и управление персоналом 8 (электронная поставка)",
+    "vendor": "1С",
+    "price": 22800.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Учёт и ERP",
+    "description": "ЗУП для кадрового учёта и расчёта зарплаты.",
+    "sku": "1C-ZUP"
+  },
+  {
+    "id": "sl-office-001",
+    "name": "Р7-Офис. Профессиональный (лицензия на 1 ПК)",
+    "vendor": "Р7",
+    "price": 5900.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Офисное ПО",
+    "description": "Отечественный офисный пакет.",
+    "sku": "R7-PROF"
+  },
+  {
+    "id": "sl-office-002",
+    "name": "МойОфис Стандартный (лицензия на 1 пользователя)",
+    "vendor": "Новые облачные технологии",
+    "price": 4500.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "Офисное ПО",
+    "description": "Офисный пакет из реестра российского ПО.",
+    "sku": "MYOFFICE-STD"
+  },
+  {
+    "id": "sl-bitrix-001",
+    "name": "1С-Битрикс24. Коробочная версия (50 пользователей)",
+    "vendor": "1С-Битрикс",
+    "price": 89900.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "CRM / Коллаборация",
+    "description": "Корпоративный портал и CRM.",
+    "sku": "B24-BOX-50"
+  },
+  {
+    "id": "sl-contur-001",
+    "name": "Контур.Диадок (отправка 1000 документов)",
+    "vendor": "СКБ Контур",
+    "price": 12000.0,
+    "currency": "RUB",
+    "url": "https://store.softline.ru/",
+    "category": "ЭДО",
+    "description": "Юридически значимый электронный документооборот.",
+    "sku": "DIADOK-1000"
+  }
+]

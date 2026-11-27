@@ -187,6 +187,62 @@ class DocumentGeneratorTests(unittest.TestCase):
         self.assertEqual(path.name, "KP_DEMO-2026-001_20261127_153000.docx")
 
 
+    def test_table_width_and_column_widths(self) -> None:
+        from services.document_generator import TABLE_COLUMN_WIDTHS_CM
+        lines = [OfferLine("Тест", article="ART-1", quantity=1, unit_price=100.0)]
+        path = fill_template(self.procurement, lines, self.out_dir / "widths.docx")
+        doc = Document(str(path))
+        table = doc.tables[0]
+        self.assertFalse(table.autofit)
+        actual_cm = [round(c.width.cm, 2) for c in table.rows[1].cells]
+        self.assertEqual(actual_cm, list(TABLE_COLUMN_WIDTHS_CM))
+        self.assertAlmostEqual(sum(actual_cm), 18.0, places=1)
+
+    def test_long_names_are_normalized_and_breakable(self) -> None:
+        long_name = "Сервер\n  стоечный\tModel_SuperLongUnbrokenToken/Part-1234567890"
+        lines = [OfferLine(long_name, article="ART-LONG", quantity=1, unit_price=1000.0)]
+        path = fill_template(self.procurement, lines, self.out_dir / "long_name.docx")
+        doc = Document(str(path))
+        cell_text = doc.tables[0].rows[1].cells[1].text
+        self.assertNotIn("\n", cell_text)
+        self.assertIn("\u200b", cell_text)
+
+    def test_notes_string_or_empty_is_removed_and_real_notes_kept(self) -> None:
+        lines = [OfferLine("Товар", article="A1", quantity=1, unit_price=500.0)]
+        for empty_notes in (None, "", "   ", "string", "String"):
+            details = OfferDetails(notes=empty_notes)
+            path = fill_template(self.procurement, lines, self.out_dir / "no_notes.docx", details)
+            doc = Document(str(path))
+            full_text = "\n".join(par.text for par in doc.paragraphs)
+            self.assertNotIn("Примечания:", full_text)
+            self.assertNotIn("string", full_text.lower())
+
+        details_with_notes = OfferDetails(notes="Доставка до склада заказчика включена.")
+        path = fill_template(self.procurement, lines, self.out_dir / "with_notes.docx", details_with_notes)
+        doc = Document(str(path))
+        full_text = "\n".join(par.text for par in doc.paragraphs)
+        self.assertIn("Примечания: Доставка до склада заказчика включена.", full_text)
+
+    def test_markup_calculation_and_display(self) -> None:
+        lines = [
+            OfferLine("Позиция 1", article="A1", quantity=2, unit_price=1000.0),
+            OfferLine("Позиция 2", article="A2", quantity=1, unit_price=500.0),
+        ]
+        total, complete = calculate_totals(lines, markup_percent=15.0)
+        self.assertEqual(total, 2875.0)
+        self.assertTrue(complete)
+
+        details = OfferDetails(markup_percent=15.0, vat_rate=20.0)
+        path = fill_template(self.procurement, lines, self.out_dir / "markup.docx", details)
+        doc = Document(str(path))
+        table = doc.tables[0]
+        self.assertEqual(table.rows[1].cells[3].text, "1 150,00")
+        self.assertEqual(table.rows[1].cells[4].text, "2 300,00")
+        self.assertEqual(table.rows[-1].cells[4].text, "2 875,00")
+        full_text = "\n".join(par.text for par in doc.paragraphs)
+        self.assertIn("Итоговая стоимость: 2 875,00 ₽", full_text)
+        self.assertIn("Наценка: 15%", full_text)
+
 class ApiTests(unittest.TestCase):
     def test_demo_mode_works_without_backend(self) -> None:
         result = load_procurements(use_backend=False)

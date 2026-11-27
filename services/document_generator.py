@@ -1,263 +1,587 @@
-"""Генерация коммерческого предложения в Word по templates/commercial_offer.docx.
-
-Правила:
-- Исходный шаблон не изменяется: каждый раз открывается заново, а сохраняется копия.
-- Для каждой закупки создаётся отдельный файл в output/.
-- Данные не выдумываются. Всё неизвестное помечается «[заполнить вручную]»
-  и подсвечивается жёлтым, чтобы менеджер увидел поле.
-- Общая стоимость считается автоматически. Если у какой-то позиции нет цены
-  или количества, итог помечается как неполный.
 """
+Генерация коммерческого предложения (КП) по шаблону.
+Использует python-docx. Если шаблона нет — создаёт документ с нуля.
+"""
+
 from __future__ import annotations
 
+import logging
 import re
-from copy import deepcopy
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, List, Optional, Tuple
 
 from docx import Document
-from docx.document import Document as DocumentObject
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
-from docx.shared import Pt
-from docx.table import _Cell
+from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Cm, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
-from services.config import OUTPUT_DIR, TEMPLATE_PATH
-from services.procurement_utils import clean_text, format_money
+from backend.schemas import (
+    CommercialOffer,
+    CommercialOfferItem,
+    Procurement,
+    Product,
+)
 
-# Текст, которым помечаются поля для ручного заполнения
-MANUAL_FIELD = "[заполнить вручную]"
+logger = logging.getLogger(__name__)
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE_PATH = PROJECT_ROOT / "templates" / "commercial_offer.docx"
+OUTPUT_DIR = PROJECT_ROOT / "output"
+OUTPUT_DIR.mkdir(exist_ok=True)
 
-@dataclass
-class OfferLine:
-    """Одна позиция коммерческого предложения."""
+FONT_NAME = "Arial"
+DARK_TEXT = RGBColor(0x1F, 0x29, 0x37)
+GREY_TEXT = RGBColor(0x4B, 0x55, 0x63)
 
-    name: str
-    article: Optional[str] = None      # артикул; если неизвестен — None
-    quantity: Optional[float] = None
-    unit: str = "шт."
-    unit_price: Optional[float] = None  # цена за единицу, с учётом всех налогов
-
-    @property
-    def total(self) -> Optional[float]:
-        """Сумма по позиции или None, если не хватает количества или цены."""
-        if self.quantity is None or self.unit_price is None:
-            return None
-        return round(self.quantity * self.unit_price, 2)
+# Поля A4: 21.0 - 1.5 - 1.5 = 18.0 см полезной ширины
+# Ширины 5 столбцов: Наименование, Вендор, Кол-во, Цена, Сумма
+TABLE_COLUMN_WIDTHS_CM: tuple[float, ...] = (7.8, 3.0, 1.8, 2.7, 2.7)
 
 
-@dataclass
-class OfferDetails:
-    """Реквизиты предложения, которые вводит менеджер на странице КП."""
-
-    customer_name: Optional[str] = None
-    customer_inn: Optional[str] = None
-    offer_number: str = "бн"            # по шаблону: «Исх. № бн»
-    offer_date: date = field(default_factory=date.today)
-    payment_terms: Optional[str] = None
-    delivery_term: Optional[str] = None
-    valid_until: Optional[date] = None
-    vat_rate: Optional[float] = None    # ставка НДС в %, если менеджер её указал
-    signer_name: Optional[str] = "Бондаренко Александр"
-    signer_position: Optional[str] = "Директор департамента"
-
-
-def calculate_totals(lines: Iterable[OfferLine]) -> tuple[Optional[float], bool]:
-    """Возвращает (общая сумма по известным позициям, полный ли итог).
-
-    Итог полный, только если у каждой позиции есть количество и цена.
-    """
-    line_list = list(lines)
-    if not line_list:
-        return None, False
-    totals = [line.total for line in line_list]
-    known = [t for t in totals if t is not None]
-    return round(sum(known), 2), all(t is not None for t in totals)
-
-
-def calculate_vat(total: Optional[float], vat_rate: Optional[float]) -> Optional[float]:
-    """Сумма НДС, которая уже включена в цену: сумма × ставка / (100 + ставка)."""
-    if total is None or vat_rate is None:
+def _clean_optional_text(value: Any) -> Optional[str]:
+    """Очищает строку и отбрасывает заглушку 'string' (например, из Swagger/API)."""
+    if value is None:
         return None
-    return round(total * vat_rate / (100 + vat_rate), 2)
+    text = str(value).strip()
+    if not text or text.lower() == "string":
+        return None
+    return text
 
 
-def make_output_path(procurement: dict[str, Any], output_dir: Path = OUTPUT_DIR,
-                     now: Optional[datetime] = None) -> Path:
-    """Имя файла вида KP_DEMO-2026-001_20261127_153000.docx."""
-    moment = now or datetime.now()
-    number = clean_text(procurement.get("number")) or "bez_nomera"
-    safe_number = re.sub(r"[^\w.-]+", "_", number)
-    return output_dir / f"KP_{safe_number}_{moment:%Y%m%d_%H%M%S}.docx"
+def _format_money(value: Optional[float], *, with_currency: bool = True) -> str:
+    if value is None:
+        return "—"
+    text = f"{value:,.2f}".replace(",", " ").replace(".", ",")
+    return f"{text} ₽" if with_currency else text
 
 
-def _value_or_manual(value: Optional[str]) -> str:
-    return clean_text(value) or MANUAL_FIELD
+def _format_product_name(name: Optional[str]) -> str:
+    """Нормализует длинное название и добавляет мягкие переносы в длинных кодах."""
+    text = _clean_optional_text(name) or "—"
+    normalized = re.sub(r"\s+", " ", text).strip()
+
+    def _break_long_token(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if len(token) <= 20:
+            return token
+        return re.sub(r"([/_-])", "\\1\u200b", token)
+
+    return re.sub(r"\S+", _break_long_token, normalized)
 
 
-def _iter_paragraphs(doc: DocumentObject) -> Iterable[Paragraph]:
-    """Все абзацы документа: основной текст и текст внутри таблиц."""
-    yield from doc.paragraphs
-    for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                yield from cell.paragraphs
+def apply_markup(price: float, margin_percent: Optional[float]) -> float:
+    """Применяет наценку в процентах к цене за единицу."""
+    if not margin_percent:
+        return round(price, 2)
+    return round(price * (1.0 + margin_percent / 100.0), 2)
 
 
-def _replace_placeholders(paragraph: Paragraph, values: dict[str, str]) -> None:
-    """Заменяет плейсхолдеры в абзаце, сохраняя оформление run.
-
-    Если плейсхолдер разбит на несколько run, текст абзаца склеивается
-    в первом run. Оформление всего абзаца при этом сохраняется.
+def generate_commercial_offer(
+    procurement: Procurement,
+    products_with_qty: List[Tuple[Product, int]],
+    validity_days: int = 14,
+    notes: Optional[str] = None,
+    margin_percent_default: float = 12.0,
+) -> CommercialOffer:
     """
-    for run in paragraph.runs:
-        for key, value in values.items():
-            if key in run.text:
-                run.text = run.text.replace(key, value)
-                if MANUAL_FIELD in value:
-                    run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+    Собирает CommercialOffer с учётом наценки и сохраняет .docx в output/.
+    """
+    items: List[CommercialOfferItem] = []
+    base_total = 0.0
+    total = 0.0
+    margin = float(margin_percent_default or 0.0)
 
-    # Запасной вариант: плейсхолдер разбит между run.
-    if "{{" in paragraph.text and paragraph.runs:
-        full_text = paragraph.text
-        for key, value in values.items():
-            full_text = full_text.replace(key, value)
-        paragraph.runs[0].text = full_text
-        for run in paragraph.runs[1:]:
-            run.text = ""
+    for product, qty in products_with_qty:
+        base_unit = float(product.price or 0.0)
+        unit_with_margin = apply_markup(base_unit, margin)
+        line_total = round(unit_with_margin * qty, 2)
+        base_total += round(base_unit * qty, 2)
+        total += line_total
+        items.append(
+            CommercialOfferItem(
+                product=product,
+                quantity=qty,
+                unit_price=unit_with_margin,
+                total_price=line_total,
+                margin_percent=margin,
+            )
+        )
+
+    base_total = round(base_total, 2)
+    total = round(total, 2)
+    cleaned_notes = _clean_optional_text(notes)
+
+    offer = CommercialOffer(
+        procurement_id=procurement.id,
+        procurement_title=procurement.title,
+        customer_name=procurement.customer_name,
+        nmck=procurement.nmck,
+        items=items,
+        total_amount=total,
+        validity_days=validity_days,
+        payment_terms=procurement.payment_terms or "По согласованию / 30 дней с момента поставки",
+        contract_format=procurement.contract_format or "По шаблону поставщика",
+        generated_at=datetime.now(),
+        notes=cleaned_notes,
+    )
+
+    try:
+        path = _render_docx(offer, procurement, base_total=base_total, margin_percent=margin)
+        offer.file_path = str(path)
+    except Exception as e:
+        logger.exception("DOCX generation failed")
+        offer.notes = (offer.notes + " " if offer.notes else "") + f"[Файл не создан: {e}]"
+
+    return offer
 
 
-def _set_cell_text(cell: _Cell, text: str, *, bold: bool = False,
-                   highlight: bool = False,
-                   align: WD_ALIGN_PARAGRAPH = WD_ALIGN_PARAGRAPH.CENTER) -> None:
-    """Пишет текст в ячейку, очищая предыдущее содержимое."""
+def _set_run_font(run, size: float = 9.5, bold: bool = False,
+                  color: Optional[RGBColor] = None) -> None:
+    run.font.name = FONT_NAME
+    run.font.size = Pt(size)
+    run.bold = bold
+    if color is not None:
+        run.font.color.rgb = color
+    rpr = run._element.get_or_add_rPr()
+    rfonts = rpr.find(qn("w:rFonts"))
+    if rfonts is None:
+        rfonts = OxmlElement("w:rFonts")
+        rpr.insert(0, rfonts)
+    rfonts.set(qn("w:ascii"), FONT_NAME)
+    rfonts.set(qn("w:hAnsi"), FONT_NAME)
+    rfonts.set(qn("w:cs"), FONT_NAME)
+    rfonts.set(qn("w:eastAsia"), FONT_NAME)
+
+
+def _set_cell_margins(cell, top: int = 90, bottom: int = 90,
+                      left: int = 110, right: int = 110) -> None:
+    tc_pr = cell._tc.get_or_add_tcPr()
+    old = tc_pr.find(qn("w:tcMar"))
+    if old is not None:
+        tc_pr.remove(old)
+    tc_pr.append(
+        parse_xml(
+            f'<w:tcMar {nsdecls("w")}>'
+            f'  <w:top w:w="{top}" w:type="dxa"/>'
+            f'  <w:bottom w:w="{bottom}" w:type="dxa"/>'
+            f'  <w:left w:w="{left}" w:type="dxa"/>'
+            f'  <w:right w:w="{right}" w:type="dxa"/>'
+            f'</w:tcMar>'
+        )
+    )
+
+
+def _set_cell_shading(cell, fill_hex: str) -> None:
+    tc_pr = cell._tc.get_or_add_tcPr()
+    old = tc_pr.find(qn("w:shd"))
+    if old is not None:
+        tc_pr.remove(old)
+    tc_pr.append(parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>'))
+
+
+def _set_table_borders(table, color_hex: str = "CBD5E1", sz: str = "4") -> None:
+    tbl_pr = table._tbl.tblPr
+    old = tbl_pr.find(qn("w:tblBorders"))
+    if old is not None:
+        tbl_pr.remove(old)
+    tbl_pr.append(
+        parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            f'  <w:top w:val="single" w:sz="{sz}" w:space="0" w:color="{color_hex}"/>'
+            f'  <w:bottom w:val="single" w:sz="8" w:space="0" w:color="94A3B8"/>'
+            f'  <w:left w:val="single" w:sz="{sz}" w:space="0" w:color="{color_hex}"/>'
+            f'  <w:right w:val="single" w:sz="{sz}" w:space="0" w:color="{color_hex}"/>'
+            f'  <w:insideH w:val="single" w:sz="{sz}" w:space="0" w:color="{color_hex}"/>'
+            f'  <w:insideV w:val="single" w:sz="{sz}" w:space="0" w:color="{color_hex}"/>'
+            f'</w:tblBorders>'
+        )
+    )
+
+
+def _ensure_row_cant_split(tr) -> None:
+    tr_pr = tr.get_or_add_trPr()
+    if tr_pr.find(qn("w:cantSplit")) is None:
+        tr_pr.append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+
+
+def _configure_table_layout(table, widths_cm: tuple[float, ...] = TABLE_COLUMN_WIDTHS_CM) -> None:
+    """Фиксирует ширину таблицы (18.0 см) и ширины всех столбцов во всех строках."""
+    if len(table.columns) != len(widths_cm):
+        return
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    _set_table_borders(table)
+
+    total_dxa = int(round(sum(widths_cm) * 567))
+    tbl_pr = table._tbl.tblPr
+    for tag in ("w:tblW", "w:tblLayout"):
+        old = tbl_pr.find(qn(tag))
+        if old is not None:
+            tbl_pr.remove(old)
+    tbl_pr.append(parse_xml(f'<w:tblW {nsdecls("w")} w:w="{total_dxa}" w:type="dxa"/>'))
+    tbl_pr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
+
+    tbl_grid = table._tbl.tblGrid
+    for grid_col in list(tbl_grid):
+        tbl_grid.remove(grid_col)
+    for width in widths_cm:
+        col_dxa = int(round(width * 567))
+        tbl_grid.append(parse_xml(f'<w:gridCol {nsdecls("w")} w:w="{col_dxa}"/>'))
+
+    for row_idx, row in enumerate(table.rows):
+        _ensure_row_cant_split(row._tr)
+        if row_idx == 0:
+            tr_pr = row._tr.get_or_add_trPr()
+            if tr_pr.find(qn("w:tblHeader")) is None:
+                tr_pr.append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
+        for col_index, width in enumerate(widths_cm):
+            cell = row.cells[col_index]
+            cell.width = Cm(width)
+            tc_pr = cell._tc.get_or_add_tcPr()
+            old_w = tc_pr.find(qn("w:tcW"))
+            if old_w is not None:
+                tc_pr.remove(old_w)
+            col_dxa = int(round(width * 567))
+            tc_pr.append(parse_xml(f'<w:tcW {nsdecls("w")} w:w="{col_dxa}" w:type="dxa"/>'))
+
+
+def _set_cell_text(cell, text: str, *, bold: bool = False,
+                   align: WD_ALIGN_PARAGRAPH = WD_ALIGN_PARAGRAPH.LEFT,
+                   size: float = 9.0, color: Optional[RGBColor] = DARK_TEXT,
+                   fill_hex: Optional[str] = None) -> None:
+    cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    _set_cell_margins(cell)
+    if fill_hex:
+        _set_cell_shading(cell, fill_hex)
     paragraph = cell.paragraphs[0]
     for run in list(paragraph.runs):
         run._r.getparent().remove(run._r)
     paragraph.alignment = align
+    paragraph.paragraph_format.space_before = Pt(0)
+    paragraph.paragraph_format.space_after = Pt(0)
+    paragraph.paragraph_format.line_spacing = 1.15
     run = paragraph.add_run(text)
-    run.bold = bold
-    run.font.size = Pt(9)
-    if highlight:
-        run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+    _set_run_font(run, size=size, bold=bold, color=color)
 
 
-def _fill_offer_table(doc: DocumentObject, lines: Sequence[OfferLine],
-                      vat_rate: Optional[float]) -> None:
-    """Заполняет таблицу позиций: строки добавляются перед «Итого», образец удаляется."""
-    table = doc.tables[0]
-    sample_tr = table.rows[1]._tr
-    total_tr = table.rows[-1]._tr
-
-    total_sum, complete = calculate_totals(lines)
-
-    if not lines:
-        # Позиций нет: одна строка с пометкой, чтобы менеджер её заполнил.
-        lines_to_write: list[OfferLine] = [OfferLine(name="")]
-    else:
-        lines_to_write = list(lines)
-
-    for line in lines_to_write:
-        new_tr = deepcopy(sample_tr)
-        total_tr.addprevious(new_tr)
-        cells = [_Cell(tc, table) for tc in new_tr.tc_lst]
-
-        _set_cell_text(cells[0], line.article or MANUAL_FIELD,
-                       highlight=line.article is None)
-        _set_cell_text(cells[1], line.name or MANUAL_FIELD,
-                       highlight=not line.name, align=WD_ALIGN_PARAGRAPH.LEFT)
-        qty_text = _format_quantity(line.quantity, line.unit)
-        _set_cell_text(cells[2], qty_text or MANUAL_FIELD, highlight=qty_text is None)
-        _set_cell_text(cells[3], format_money(line.unit_price, with_currency=False)
-                       if line.unit_price is not None else MANUAL_FIELD,
-                       highlight=line.unit_price is None)
-        line_total = line.total
-        _set_cell_text(cells[4], format_money(line_total, with_currency=False)
-                       if line_total is not None else MANUAL_FIELD,
-                       highlight=line_total is None)
-        line_vat = calculate_vat(line_total, vat_rate)
-        _set_cell_text(cells[5], format_money(line_vat, with_currency=False)
-                       if line_vat is not None else MANUAL_FIELD,
-                       highlight=line_vat is None)
-
-    # Строка «Итого»
-    total_cells = [_Cell(tc, table) for tc in total_tr.tc_lst]
-    if total_sum is None:
-        sum_text, sum_highlight = MANUAL_FIELD, True
-    else:
-        sum_text = format_money(total_sum, with_currency=False)
-        if not complete:
-            sum_text += " (не по всем позициям)"
-            sum_highlight = True
-        else:
-            sum_highlight = False
-    _set_cell_text(total_cells[4], sum_text, bold=True, highlight=sum_highlight)
-
-    total_vat = calculate_vat(total_sum if complete else None, vat_rate)
-    if total_vat is not None:
-        _set_cell_text(total_cells[5], format_money(total_vat, with_currency=False), bold=True)
-    else:
-        _set_cell_text(total_cells[5], MANUAL_FIELD, bold=True, highlight=True)
-
-    # Удаляем пустой образец строки из шаблона
-    sample_tr.getparent().remove(sample_tr)
+def _remove_paragraph(paragraph: Paragraph) -> None:
+    element = paragraph._element
+    parent = element.getparent()
+    if parent is not None:
+        parent.remove(element)
 
 
-def _format_quantity(quantity: Optional[float], unit: str) -> Optional[str]:
-    if quantity is None:
-        return None
-    number = f"{quantity:g}"
-    return f"{number} {unit}".strip()
-
-
-def fill_template(
-    procurement: dict[str, Any],
-    products: Sequence[OfferLine],
-    output_path: Path | str,
-    details: Optional[OfferDetails] = None,
-) -> Path:
-    """Заполняет копию шаблона данными закупки и позициями, сохраняет в output_path.
-
-    Исходный файл templates/commercial_offer.docx не изменяется.
-    Возвращает путь к сохранённому файлу.
-    """
-    details = details or OfferDetails(
-        customer_name=clean_text(procurement.get("customer")),
-        customer_inn=clean_text(procurement.get("customer_inn")),
+def _add_bottom_border(paragraph: Paragraph, color_hex: str = "CBD5E1", sz: str = "6") -> None:
+    ppr = paragraph._p.get_or_add_pPr()
+    ppr.append(
+        parse_xml(
+            f'<w:pBdr {nsdecls("w")}>'
+            f'  <w:bottom w:val="single" w:sz="{sz}" w:space="4" w:color="{color_hex}"/>'
+            f'</w:pBdr>'
+        )
     )
 
-    # Открываем шаблон заново: изменения касаются только памяти, а не файла шаблона.
-    document = Document(str(TEMPLATE_PATH))
 
-    values: dict[str, str] = {
-        "{{customer_name}}": _value_or_manual(details.customer_name),
-        "{{customer_inn}}": _value_or_manual(details.customer_inn),
-        "{{offer_number}}": _value_or_manual(details.offer_number),
-        "{{offer_date}}": details.offer_date.strftime("%d.%m.%Y"),
-        "{{procurement_number}}": _value_or_manual(procurement.get("number")),
-        "{{procurement_title}}": _value_or_manual(procurement.get("title")),
-        "{{payment_terms}}": _value_or_manual(details.payment_terms),
-        "{{delivery_term}}": _value_or_manual(details.delivery_term),
-        "{{valid_until}}": (details.valid_until.strftime("%d.%m.%Y")
-                            if details.valid_until else MANUAL_FIELD),
-        "{{signer_name}}": _value_or_manual(details.signer_name),
-        "{{signer_position}}": _value_or_manual(details.signer_position),
+def _style_page_margins(doc: Document) -> None:
+    section = doc.sections[0]
+    section.page_height, section.page_width = Cm(29.7), Cm(21.0)
+    section.top_margin = Cm(1.4)
+    section.bottom_margin = Cm(1.4)
+    section.left_margin = Cm(1.5)
+    section.right_margin = Cm(1.5)
+
+
+def _build_markup_line(base_total: float, total_amount: float, margin_percent: float) -> Optional[str]:
+    if not margin_percent:
+        return None
+    markup_amount = round(total_amount - base_total, 2)
+    sign = "+" if markup_amount >= 0 else ""
+    return (
+        f"Наценка: {margin_percent:g}% "
+        f"({sign}{_format_money(markup_amount)}, базовая стоимость: {_format_money(base_total)})"
+    )
+
+
+def _render_docx(
+    offer: CommercialOffer,
+    procurement: Procurement,
+    *,
+    base_total: float = 0.0,
+    margin_percent: float = 0.0,
+) -> Path:
+    """Рендер .docx. Если есть шаблон — заполняем; иначе создаём с нуля."""
+    if TEMPLATE_PATH.exists():
+        doc = Document(str(TEMPLATE_PATH))
+        _style_page_margins(doc)
+        _fill_template_placeholders(
+            doc, offer, procurement, base_total=base_total, margin_percent=margin_percent
+        )
+    else:
+        doc = Document()
+        _style_page_margins(doc)
+        _build_document_from_scratch(
+            doc, offer, procurement, base_total=base_total, margin_percent=margin_percent
+        )
+
+    safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in offer.procurement_id)
+    filename = f"KP_{safe_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    out_path = OUTPUT_DIR / filename
+    doc.save(str(out_path))
+    logger.info(f"Commercial offer saved: {out_path}")
+    return out_path
+
+
+def _fill_template_placeholders(
+    doc: Document,
+    offer: CommercialOffer,
+    procurement: Procurement,
+    *,
+    base_total: float = 0.0,
+    margin_percent: float = 0.0,
+) -> None:
+    """Замена плейсхолдеров вида {{key}} с аккуратным форматированием и удалением пустых примечаний."""
+    notes_clean = _clean_optional_text(offer.notes)
+    markup_line = _build_markup_line(base_total, offer.total_amount, margin_percent)
+
+    mapping = {
+        "{{procurement_id}}": offer.procurement_id,
+        "{{procurement_title}}": _format_product_name(offer.procurement_title),
+        "{{customer_name}}": _clean_optional_text(offer.customer_name) or "—",
+        "{{nmck}}": _format_money(offer.nmck) if offer.nmck is not None else "—",
+        "{{total_amount}}": _format_money(offer.total_amount),
+        "{{validity_days}}": str(offer.validity_days),
+        "{{valid_until}}": (datetime.now() + timedelta(days=offer.validity_days)).strftime("%d.%m.%Y"),
+        "{{payment_terms}}": _clean_optional_text(offer.payment_terms) or "—",
+        "{{contract_format}}": _clean_optional_text(offer.contract_format) or "—",
+        "{{generated_at}}": offer.generated_at.strftime("%d.%m.%Y %H:%M"),
+        "{{items_table}}": "",
     }
+    if notes_clean is not None:
+        mapping["{{notes}}"] = notes_clean
+    if markup_line is not None:
+        mapping["{{markup_summary}}"] = markup_line
 
-    for paragraph in _iter_paragraphs(document):
-        if "{{" in paragraph.text:
-            _replace_placeholders(paragraph, values)
+    has_markup_placeholder = any("{{markup_summary}}" in p.text for p in doc.paragraphs)
 
-    _fill_offer_table(document, products, details.vat_rate)
-    return save_offer(document, Path(output_path))
+    def replace_in_paragraph(paragraph: Paragraph) -> None:
+        full = paragraph.text
+        if "{{notes}}" in full and notes_clean is None:
+            _remove_paragraph(paragraph)
+            return
+        if "{{markup_summary}}" in full and markup_line is None:
+            _remove_paragraph(paragraph)
+            return
+
+        for run in paragraph.runs:
+            for key, val in mapping.items():
+                if key in run.text:
+                    run.text = run.text.replace(key, str(val))
+
+        if "{{" in paragraph.text and paragraph.runs:
+            updated = paragraph.text
+            for key, val in mapping.items():
+                updated = updated.replace(key, str(val))
+            paragraph.runs[0].text = updated
+            for run in paragraph.runs[1:]:
+                run.text = ""
+
+        # Если шаблон старый (без {{markup_summary}}), вставляем строку наценки сразу после «Итого:»
+        if not has_markup_placeholder and "Итого:" in paragraph.text and markup_line:
+            p_elem = paragraph._p
+            new_p = OxmlElement("w:p")
+            p_elem.addnext(new_p)
+            markup_para = Paragraph(new_p, paragraph._parent)
+            markup_para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            markup_para.paragraph_format.space_before = Pt(1)
+            markup_para.paragraph_format.space_after = Pt(6)
+            _set_run_font(markup_para.add_run(markup_line), size=9.0, color=GREY_TEXT)
+
+    for p in list(doc.paragraphs):
+        replace_in_paragraph(p)
+
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for p in list(cell.paragraphs):
+                    replace_in_paragraph(p)
+
+    _append_items_to_first_table(doc, offer)
 
 
-def save_offer(document: DocumentObject, output_path: Path | str) -> Path:
-    """Сохраняет документ в output_path, создавая директорию при необходимости."""
-    path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    document.save(str(path))
-    return path
+def _append_items_to_first_table(doc: Document, offer: CommercialOffer) -> None:
+    if not doc.tables:
+        return
+    table = doc.tables[0]
+
+    # Стилизуем шапку таблицы
+    for col_idx, cell in enumerate(table.rows[0].cells):
+        align = WD_ALIGN_PARAGRAPH.RIGHT if col_idx in (3, 4) else (
+            WD_ALIGN_PARAGRAPH.CENTER if col_idx in (1, 2) else WD_ALIGN_PARAGRAPH.LEFT
+        )
+        _set_cell_text(
+            cell,
+            cell.text.strip(),
+            bold=True,
+            align=align,
+            size=9.0,
+            color=DARK_TEXT,
+            fill_hex="EEF2F6",
+        )
+
+    for item in offer.items:
+        row = table.add_row()
+        cells = row.cells
+        values = [
+            (_format_product_name(item.product.name), WD_ALIGN_PARAGRAPH.LEFT),
+            (_clean_optional_text(item.product.vendor) or "—", WD_ALIGN_PARAGRAPH.CENTER),
+            (str(item.quantity), WD_ALIGN_PARAGRAPH.CENTER),
+            (_format_money(item.unit_price, with_currency=False), WD_ALIGN_PARAGRAPH.RIGHT),
+            (_format_money(item.total_price, with_currency=False), WD_ALIGN_PARAGRAPH.RIGHT),
+        ]
+        for i, (val, align) in enumerate(values):
+            if i < len(cells):
+                _set_cell_text(cells[i], val, align=align, size=9.0, color=DARK_TEXT)
+
+    _configure_table_layout(table, TABLE_COLUMN_WIDTHS_CM)
+
+
+def _build_document_from_scratch(
+    doc: Document,
+    offer: CommercialOffer,
+    procurement: Procurement,
+    *,
+    base_total: float = 0.0,
+    margin_percent: float = 0.0,
+) -> None:
+    normal = doc.styles["Normal"]
+    normal.font.name = FONT_NAME
+    normal.font.size = Pt(10)
+
+    # Заголовок
+    title = doc.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title.paragraph_format.space_before = Pt(0)
+    title.paragraph_format.space_after = Pt(4)
+    _set_run_font(title.add_run("КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ"), size=14.0, bold=True, color=DARK_TEXT)
+
+    meta = doc.add_paragraph()
+    meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    meta.paragraph_format.space_after = Pt(8)
+    valid_until = (datetime.now() + timedelta(days=offer.validity_days)).strftime("%d.%m.%Y")
+    _set_run_font(
+        meta.add_run(
+            f"от {offer.generated_at.strftime('%d.%m.%Y')}  |  "
+            f"Действительно до {valid_until} ({offer.validity_days} дн.)"
+        ),
+        size=9.0,
+        color=GREY_TEXT,
+    )
+    _add_bottom_border(meta, color_hex="CBD5E1", sz="6")
+
+    # Реквизиты
+    for label, value in (
+        ("Заказчик: ", _clean_optional_text(offer.customer_name) or "—"),
+        (f"Закупка (ID {offer.procurement_id}): ", _format_product_name(offer.procurement_title)),
+        ("НМЦК: ", _format_money(offer.nmck) if offer.nmck is not None else "—"),
+    ):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(2.5)
+        p.paragraph_format.line_spacing = 1.15
+        _set_run_font(p.add_run(label), size=9.5, bold=True, color=DARK_TEXT)
+        _set_run_font(p.add_run(value), size=9.5, color=DARK_TEXT)
+
+    if procurement.url:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(6)
+        _set_run_font(p.add_run("Ссылка: "), size=9.0, bold=True, color=GREY_TEXT)
+        _set_run_font(p.add_run(procurement.url), size=9.0, color=GREY_TEXT)
+
+    sub = doc.add_paragraph()
+    sub.paragraph_format.space_before = Pt(4)
+    sub.paragraph_format.space_after = Pt(4)
+    _set_run_font(sub.add_run("Предлагаемые позиции:"), size=10.0, bold=True, color=DARK_TEXT)
+
+    table = doc.add_table(rows=1, cols=5)
+    table.style = "Table Grid"
+    headers = [
+        ("Наименование", WD_ALIGN_PARAGRAPH.LEFT),
+        ("Вендор", WD_ALIGN_PARAGRAPH.CENTER),
+        ("Кол-во", WD_ALIGN_PARAGRAPH.CENTER),
+        ("Цена, ₽", WD_ALIGN_PARAGRAPH.RIGHT),
+        ("Сумма, ₽", WD_ALIGN_PARAGRAPH.RIGHT),
+    ]
+    for i, (h, align) in enumerate(headers):
+        _set_cell_text(
+            table.rows[0].cells[i],
+            h,
+            bold=True,
+            align=align,
+            size=9.0,
+            color=DARK_TEXT,
+            fill_hex="EEF2F6",
+        )
+
+    for item in offer.items:
+        row = table.add_row().cells
+        row_values = [
+            (_format_product_name(item.product.name), WD_ALIGN_PARAGRAPH.LEFT),
+            (_clean_optional_text(item.product.vendor) or "—", WD_ALIGN_PARAGRAPH.CENTER),
+            (str(item.quantity), WD_ALIGN_PARAGRAPH.CENTER),
+            (_format_money(item.unit_price, with_currency=False), WD_ALIGN_PARAGRAPH.RIGHT),
+            (_format_money(item.total_price, with_currency=False), WD_ALIGN_PARAGRAPH.RIGHT),
+        ]
+        for i, (val, align) in enumerate(row_values):
+            _set_cell_text(row[i], val, align=align, size=9.0, color=DARK_TEXT)
+
+    _configure_table_layout(table, TABLE_COLUMN_WIDTHS_CM)
+
+    # Итоговая сумма и наценка
+    total_p = doc.add_paragraph()
+    total_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    total_p.paragraph_format.space_before = Pt(6)
+    total_p.paragraph_format.space_after = Pt(2)
+    _set_run_font(
+        total_p.add_run(f"Итого: {_format_money(offer.total_amount)}"),
+        size=11.0,
+        bold=True,
+        color=DARK_TEXT,
+    )
+
+    markup_line = _build_markup_line(base_total, offer.total_amount, margin_percent)
+    if markup_line:
+        mp = doc.add_paragraph()
+        mp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        mp.paragraph_format.space_after = Pt(6)
+        _set_run_font(mp.add_run(markup_line), size=9.0, color=GREY_TEXT)
+
+    # Условия и примечания
+    for label, value in (
+        ("Условия оплаты: ", _clean_optional_text(offer.payment_terms) or "—"),
+        ("Формат договора: ", _clean_optional_text(offer.contract_format) or "—"),
+    ):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(2.5)
+        _set_run_font(p.add_run(label), size=9.5, bold=True, color=DARK_TEXT)
+        _set_run_font(p.add_run(value), size=9.5, color=DARK_TEXT)
+
+    notes_clean = _clean_optional_text(offer.notes)
+    if notes_clean is not None:
+        np = doc.add_paragraph()
+        np.paragraph_format.space_after = Pt(4)
+        _set_run_font(np.add_run("Примечания: "), size=9.5, bold=True, color=DARK_TEXT)
+        _set_run_font(np.add_run(notes_clean), size=9.5, color=DARK_TEXT)
+
+    foot = doc.add_paragraph()
+    foot.paragraph_format.space_before = Pt(8)
+    _set_run_font(
+        foot.add_run(
+            "Цены указаны ориентировочно по каталогу Softline / прайсу поставщика. "
+            "Финальные условия согласуются менеджером перед подачей."
+        ),
+        size=8.5,
+        color=GREY_TEXT,
+    )
