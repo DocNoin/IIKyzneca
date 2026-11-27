@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "source": "Softline",
+    "is_demo": true,
+    "note": "ДЕМО-КАТАЛОГ. Названия — обобщённые категории для проверки сопоставления. Цены, артикулы и ссылки не заполнены намеренно. Замените содержимое реальной выгрузкой с https://store.softline.ru/ (поля — как в примере ниже)."
+  },
+  "products": [
+    {
+      "id": "product_001",
+      "name": "[DEMO] Антивирусное ПО для рабочих станций",
+      "category": "Антивирусное ПО",
+      "manufacturer": null,
+      "description": "Защита конечных точек от вредоносного ПО. Демо-запись.",
+      "keywords": ["антивирус", "защита рабочих станций", "вредоносное ПО", "endpoint"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_002",
+      "name": "[DEMO] Офисный пакет приложений",
+      "category": "Офисное ПО",
+      "manufacturer": null,
+      "description": "Текстовый редактор, таблицы, презентации. Демо-запись.",
+      "keywords": ["офис", "текстовый редактор", "таблицы", "презентации", "word", "excel"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_003",
+      "name": "[DEMO] Лицензии серверной операционной системы",
+      "category": "Серверное ПО",
+      "manufacturer": null,
+      "description": "Серверная ОС для инфраструктуры. Демо-запись.",
+      "keywords": ["сервер", "операционная система", "windows server", "серверная лицензия"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_004",
+      "name": "[DEMO] Система резервного копирования",
+      "category": "Резервное копирование",
+      "manufacturer": null,
+      "description": "Резервное копирование и восстановление данных. Демо-запись.",
+      "keywords": ["бэкап", "резервное копирование", "восстановление данных"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_005",
+      "name": "[DEMO] Программа для бухгалтерского учёта",
+      "category": "Учётное ПО",
+      "manufacturer": null,
+      "description": "Ведение бухгалтерского и налогового учёта. Демо-запись.",
+      "keywords": ["бухгалтерия", "учёт", "налоговый учёт", "1с"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_006",
+      "name": "[DEMO] Средство защиты информации для VPN-шлюза",
+      "category": "Информационная безопасность",
+      "manufacturer": null,
+      "description": "Шифрование трафика и защита каналов связи. Демо-запись.",
+      "keywords": ["vpn", "шифрование", "защита информации", "сзи", "криптография"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_007",
+      "name": "[DEMO] Система виртуализации",
+      "category": "Виртуализация",
+      "manufacturer": null,
+      "description": "Гипервизор и управление виртуальными машинами. Демо-запись.",
+      "keywords": ["виртуализация", "гипервизор", "виртуальные машины"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    },
+    {
+      "id": "product_008",
+      "name": "[DEMO] Лицензии системы видеоконференцсвязи",
+      "category": "Коммуникации",
+      "manufacturer": null,
+      "description": "Проведение совещаний и видеоконференций. Демо-запись.",
+      "keywords": ["видеоконференцсвязь", "совещания", "коммуникации"],
+      "article": null,
+      "price": null,
+      "url": null,
+      "source": "Softline",
+      "is_demo": true
+    }
+  ]
+}

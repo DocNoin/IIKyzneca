@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "is_demo": true,
+    "note": "ДЕМО-ДАННЫЕ. Номера, заказчики и суммы вымышлены и служат только для проверки интерфейса. Не использовать как реальные закупки. Поля совпадают с ответом будущего Backend GET /procurements (согласовать)."
+  },
+  "procurements": [
+    {
+      "id": "demo_001",
+      "number": "DEMO-2026-001",
+      "title": "Поставка лицензий антивирусного ПО для рабочих станций",
+      "customer": "Демо-заказчик 1",
+      "customer_inn": null,
+      "price": 1250000.0,
+      "deadline": "2026-12-10",
+      "published_at": "2026-11-24",
+      "has_tz": true,
+      "description": "Закупка лицензий антивирусного программного обеспечения на 120 рабочих станций с технической поддержкой на 12 месяцев.",
+      "items": [
+        {"name": "Антивирусное программное обеспечение для рабочих станций", "quantity": 120, "unit": "шт."},
+        {"name": "Техническая поддержка антивирусного ПО", "quantity": 1, "unit": "услуга"}
+      ],
+      "documents": [
+        {"name": "Техническое задание.pdf", "url": null},
+        {"name": "Проект контракта.docx", "url": null}
+      ],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 86,
+      "priority": "high",
+      "status": "new",
+      "reject_reasons": [],
+      "source": "Мосрег",
+      "is_demo": true
+    },
+    {
+      "id": "demo_002",
+      "number": "DEMO-2026-002",
+      "title": "Закупка офисного программного обеспечения",
+      "customer": "Демо-заказчик 2",
+      "customer_inn": null,
+      "price": null,
+      "deadline": "2026-12-03",
+      "published_at": "2026-11-25",
+      "has_tz": false,
+      "description": "Приобретение офисного пакета для текстовых документов и таблиц. Цена в извещении не указана.",
+      "items": [
+        {"name": "Офисный пакет приложений для текстовых документов и таблиц", "quantity": 45, "unit": "шт."}
+      ],
+      "documents": [],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 72,
+      "priority": "medium",
+      "status": "new",
+      "reject_reasons": [],
+      "source": "Мосрег",
+      "is_demo": true
+    },
+    {
+      "id": "demo_003",
+      "number": "DEMO-2026-003",
+      "title": "Модернизация серверной инфраструктуры",
+      "customer": "Демо-заказчик 3",
+      "customer_inn": null,
+      "price": 8900000.0,
+      "deadline": "2026-12-20",
+      "published_at": "2026-11-22",
+      "has_tz": true,
+      "description": "Основной объём — серверное оборудование. Лицензии серверного ПО и виртуализации входят в состав закупки.",
+      "items": [
+        {"name": "Лицензии серверной операционной системы", "quantity": 4, "unit": "шт."},
+        {"name": "Система виртуализации", "quantity": 2, "unit": "шт."}
+      ],
+      "documents": [{"name": "Техническое задание.pdf", "url": null}],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 58,
+      "priority": "medium",
+      "status": "skipped",
+      "reject_reasons": [
+        "Основной объём закупки — оборудование, а не программное обеспечение",
+        "Оценка соответствия ниже порога 60%"
+      ],
+      "source": "Мосрег",
+      "is_demo": true
+    },
+    {
+      "id": "demo_004",
+      "number": "DEMO-2026-004",
+      "title": "Услуги по разработке сайта",
+      "customer": "Демо-заказчик 4",
+      "customer_inn": null,
+      "price": 450000.0,
+      "deadline": "2026-11-30",
+      "published_at": "2026-11-18",
+      "has_tz": true,
+      "description": "Разработка корпоративного сайта. Предмет закупки не относится к программному обеспечению.",
+      "items": [
+        {"name": "Разработка корпоративного сайта", "quantity": 1, "unit": "услуга"}
+      ],
+      "documents": [{"name": "Техническое задание.pdf", "url": null}],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 12,
+      "priority": "low",
+      "status": "skipped",
+      "reject_reasons": ["Не относится к программному обеспечению"],
+      "source": "Мосрег",
+      "is_demo": true
+    },
+    {
+      "id": "demo_005",
+      "number": "DEMO-2026-005",
+      "title": "Лицензии системы защиты информации для VPN",
+      "customer": "Демо-заказчик 5",
+      "customer_inn": null,
+      "price": 3400000.0,
+      "deadline": "2026-12-15",
+      "published_at": "2026-11-23",
+      "has_tz": false,
+      "description": "Закупка средств защиты информации для VPN-шлюза. Техническое задание в извещении не приложено.",
+      "items": [
+        {"name": "Средство защиты информации для VPN-шлюза", "quantity": 2, "unit": "шт."}
+      ],
+      "documents": [{"name": "Извещение о закупке.pdf", "url": null}],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 79,
+      "priority": "high",
+      "status": "in_work",
+      "reject_reasons": [],
+      "source": "Мосрег",
+      "is_demo": true
+    },
+    {
+      "id": "demo_006",
+      "number": "DEMO-2026-006",
+      "title": "Закупка программы для бухгалтерского учёта",
+      "customer": "Демо-заказчик 6",
+      "customer_inn": null,
+      "price": null,
+      "deadline": "2026-12-01",
+      "published_at": "2026-11-26",
+      "has_tz": true,
+      "description": "Приобретение программы для ведения бухгалтерского учёта на 10 рабочих мест. Цена не указана.",
+      "items": [
+        {"name": "Программа для бухгалтерского учёта", "quantity": 10, "unit": "шт."}
+      ],
+      "documents": [{"name": "Техническое задание.pdf", "url": null}],
+      "url": "https://market.mosreg.ru/",
+      "fit_score": 65,
+      "priority": "medium",
+      "status": "new",
+      "reject_reasons": [],
+      "source": "Мосрег",
+      "is_demo": true
+    }
+  ]
+}
